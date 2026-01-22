@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width,
+               height=device-height,
+               initial-scale=1.0,
+               maximum-scale=1.0,
+               user-scalable=no">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1F3050">
+
+<title>FID-BAR</title>
+
+<style>
+:root {
+    --bg: #1F3050;
+    --card: #243A5E;
+    --orange: #FF7A00;
+    --yellow: #FFD700;
+    --danger: #8D1C1C;
+    --text: #FFFFFF;
+}
+
+/* ===== GLOBAL ===== */
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
+    font-weight: 900;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+}
+
+/* ===== HEADER ===== */
+h1 {
+    text-align: center;
+    font-size: 2.4em;
+    margin: 6px 0 4px;
+}
+
+/* ===== TOP CARDS ===== */
+.top-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    padding: 0 6px 6px;
+}
+
+.top-card {
+    background: var(--card);
+    border: 3px solid var(--orange);
+    border-radius: 14px;
+    text-align: center;
+    font-size: 1.35em;
+    padding: 10px 4px;
+}
+
+.top-card.total {
+    background: var(--orange);
+    color: #000;
+}
+
+/* ===== GRID ===== */
+.grid-wrapper {
+    flex: 1;
+    padding: 0 6px 6px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 92px;              /* FIXE KACHELHÖHE */
+    gap: 6px;
+    height: 100%;
+}
+
+/* ===== BUTTONS ===== */
+button {
+    background: var(--card);
+    border: 3px solid var(--orange);
+    border-radius: 16px;
+    color: var(--text);
+    font-weight: 900;
+    position: relative;
+    padding: 10px;
+}
+
+button.selected {
+    border-color: var(--yellow);
+    box-shadow: 0 0 12px var(--yellow);
+}
+
+/* ===== KACHEL-INHALT ===== */
+.drink-name {
+    font-size: 1.35em;
+    text-align: left;
+    padding-right: 70px; /* Platz für Preis */
+    line-height: 1.1em;
+}
+
+.drink-price {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    font-size: 1.3em;
+    white-space: nowrap;
+}
+
+/* ===== STÜCKZAHL BADGE ===== */
+.count-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: var(--yellow);
+    color: #000;
+    font-size: 1.1em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    display: none;
+}
+
+/* ===== SPECIAL ===== */
+.pfand-neg {
+    background: var(--danger);
+}
+
+.reset-mask {
+    background: var(--orange);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+}
+
+.reset-mask .title {
+    font-size: 1.4em;
+}
+
+.reset-mask .copyright {
+    font-size: 0.45em;
+    white-space: nowrap;
+}
+</style>
+</head>
+
+<body>
+
+<h1>FID-BAR</h1>
+
+<div class="top-cards">
+    <div class="top-card">
+        Getränkepreis<br>
+        <span id="drinkSumValue">0,00 €</span>
+    </div>
+    <div class="top-card">
+        Pfand<br>
+        <span id="pfandValue">0 - 0</span>
+    </div>
+    <div class="top-card total">
+        Gesamt<br>
+        <span id="totalValue">0,00 €</span>
+    </div>
+</div>
+
+<div class="grid-wrapper">
+    <div class="grid" id="buttons"></div>
+</div>
+
+<script>
+let totalDrinks = 0;
+let pfandClicks = 0;
+const pfandPreis = 1;
+const counts = {};
+
+const noPfandDrinks = ["Jägermeister", "Berliner Luft"];
+
+let drinks = {
+    "Bacardi Cola": 4.00,
+    "Bacardi Razz": 3.50,
+    "Berliner Luft": 3.00,
+    "Cola / Orange": 2.50,
+    "Cola Rum": 3.50,
+    "FID-Träger": 16.00,
+    "Flügerl": 4.00,
+    "Flying Hirsch": 4.50,
+    "Jacky Bull": 4.50,
+    "Jacky Cola": 4.00,
+    "Jägermeister": 3.00,
+    "Märzen": 4.00,
+    "Red Bull": 3.50,
+    "Skiwasser": 3.50,
+    "Vodka Bull": 4.50,
+    "Vodka Orange": 4.00
+};
+
+drinks = Object.fromEntries(
+    Object.entries(drinks).sort((a,b)=>a[0].localeCompare(b[0],'de'))
+);
+
+const container = document.getElementById("buttons");
+
+for (const [name, price] of Object.entries(drinks)) {
+    counts[name] = 0;
+
+    const btn = document.createElement("button");
+    btn.innerHTML = `
+        <div class="drink-name">${name}</div>
+        <div class="drink-price">${price.toFixed(2).replace(".", ",")} €</div>
+        <div class="count-badge" id="c-${name}"></div>
+    `;
+
+    btn.onclick = () => addDrink(name, price, btn);
+    container.appendChild(btn);
+}
+
+/* Minus Pfand */
+const pfandBtn = document.createElement("button");
+pfandBtn.className = "pfand-neg";
+pfandBtn.innerHTML = `
+    <div class="drink-name">Minus PFAND</div>
+    <div class="drink-price">1,00 €</div>
+    <div class="count-badge" id="c-pfand"></div>
+`;
+pfandBtn.onclick = () => addPfand(pfandBtn);
+container.appendChild(pfandBtn);
+
+/* Reset */
+const resetBtn = document.createElement("button");
+resetBtn.className = "reset-mask";
+resetBtn.innerHTML = `
+    <div class="title">Maske leeren</div>
+    <div class="copyright">© Christoph Eichlberger – FF Untertressleinsbach</div>
+`;
+resetBtn.onclick = resetAll;
+container.appendChild(resetBtn);
+
+/* ===== LOGIK ===== */
+function addDrink(name, price, btn) {
+    counts[name]++;
+    totalDrinks += price;
+
+    const badge = document.getElementById("c-"+name);
+    badge.innerText = "x" + counts[name];
+    badge.style.display = "block";
+
+    btn.classList.add("selected");
+    update();
+}
+
+function addPfand(btn) {
+    pfandClicks++;
+    const badge = document.getElementById("c-pfand");
+    badge.innerText = "x" + pfandClicks;
+    badge.style.display = "block";
+
+    btn.classList.add("selected");
+    update();
+}
+
+function update() {
+    let pfandDrinkCount = 0;
+
+    for (const d in counts) {
+        if (!noPfandDrinks.includes(d)) {
+            pfandDrinkCount += (d === "FID-Träger") ? counts[d] * 4 : counts[d];
+        }
+    }
+
+    document.getElementById("drinkSumValue").innerText =
+        totalDrinks.toFixed(2).replace(".", ",") + " €";
+
+    document.getElementById("pfandValue").innerText =
+        pfandDrinkCount + " - " + pfandClicks;
+
+    const total = totalDrinks + pfandDrinkCount - pfandClicks;
+
+    document.getElementById("totalValue").innerText =
+        total.toFixed(2).replace(".", ",") + " €";
+}
+
+function resetAll() {
+    totalDrinks = 0;
+    pfandClicks = 0;
+
+    for (const k in counts) {
+        counts[k] = 0;
+        const badge = document.getElementById("c-"+k);
+        badge.innerText = "";
+        badge.style.display = "none";
+    }
+
+    const pfBadge = document.getElementById("c-pfand");
+    pfBadge.innerText = "";
+    pfBadge.style.display = "none";
+
+    document.querySelectorAll("button").forEach(b=>b.classList.remove("selected"));
+    update();
+}
+</script>
+
+</body>
+</html>
